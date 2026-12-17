@@ -1,24 +1,19 @@
-# Derleme çıktıları
 bin/
 obj/
 *.user
 .vs/
 .idea/
 
-# Yerel veritabanları ve kullanıcı ayarları (gizli bilgi içerebilir, repoya girmemeli)
 *.db
 *.db-shm
 *.db-wal
 ayarlar.json
 
-# Test ve ekran görüntüsü çıktıları
 TestResults/
 shots/
 
-# Ortam dosyaları / gizli bilgiler
 .env
 *.secrets.json
 
-# Claude Code yerel ayarları
 .claude/settings.local.json
 Donem_Projesi_Foyu.pdf
