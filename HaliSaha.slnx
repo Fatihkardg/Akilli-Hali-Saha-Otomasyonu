@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/HaliSaha.App/HaliSaha.App.csproj" />
+    <Project Path="src/HaliSaha.Core/HaliSaha.Core.csproj" />
+    <Project Path="src/HaliSaha.Data/HaliSaha.Data.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/HaliSaha.Tests/HaliSaha.Tests.csproj" />
+  </Folder>
+</Solution>
