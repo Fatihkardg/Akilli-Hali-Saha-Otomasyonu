@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using HaliSaha.Core.Interfaces;
 
 namespace HaliSaha.App.Altyapi;
@@ -21,6 +22,16 @@ public sealed class OllamaAsistan : IAiAsistan
         _http.Timeout = TimeSpan.FromMinutes(5); // Yerel modeller ilk istekte yüklenirken yavaş olabilir.
     }
 
+    // Küçük yerel modeller Türkçe yazarken sık sık İngilizce kelime karıştırır; kural her isteğe eklenir.
+    private const string TurkceKurali = """
+
+
+        DİL KURALI (çok önemli): Yanıtın tamamı yalnızca Türkçe olsun. Tek bir İngilizce kelime bile kullanma
+        (örneğin "scheduled", "reserved", "will be", "yesterday", "tomorrow" yazma).
+        Tarih ve saatleri Türkçe yaz (örnek: "21 Aralık Pazartesi saat 12:00-13:00").
+        Kendinden bilgi ekleme; yalnızca verilen bilgileri kullan.
+        """;
+
     /// <summary>Anahtar gerekmez; sunucunun çalışıp çalışmadığı istek sırasında anlaşılır.</summary>
     public bool Hazir => true;
 
@@ -30,17 +41,51 @@ public sealed class OllamaAsistan : IAiAsistan
         ? UygulamaAyarlari.VarsayilanOllamaAdresi
         : _ayarlar.OllamaAdresi).TrimEnd('/');
 
+    // Küçük modelin yanıtta kaçırdığı bariz İngilizce sözcükler (Türkçede karşılığı olmayan, karışması imkânsız kelimeler).
+    private static readonly Regex IngilizceKelime = new(
+        @"\b(scheduled|reserved|will|willer|yesterday|tomorrow|today|your|the|and|with|for|you|please|reminder|payment|booking|appointment|have|has|been|this|that|thank|thanks|hello|dear)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private const int EnFazlaTekrar = 2;
+
     public async Task<string> SohbetEtAsync(string sistemTalimati, IReadOnlyList<AiMesaji> gecmis,
         CancellationToken iptal = default)
     {
-        var mesajlar = new List<object> { new { role = "system", content = sistemTalimati } };
+        var yanit = await TekYanitAsync(sistemTalimati, gecmis, iptal).ConfigureAwait(true);
+
+        // Yanıtta İngilizce kelime kaldıysa modelden aynı metni yalnızca Türkçe yeniden yazması istenir.
+        for (var deneme = 0; deneme < EnFazlaTekrar && IngilizceKelime.IsMatch(yanit); deneme++)
+        {
+            var duzeltme = new List<AiMesaji>(gecmis)
+            {
+                new(AiRol.Asistan, yanit),
+                new(AiRol.Kullanici, "Yanıtında İngilizce kelime var. Aynı mesajı hiçbir İngilizce kelime kullanmadan, " +
+                                     "yalnızca Türkçe olarak yeniden yaz. Sadece mesaj metnini ver.")
+            };
+            yanit = await TekYanitAsync(sistemTalimati, duzeltme, iptal).ConfigureAwait(true);
+        }
+
+        return yanit;
+    }
+
+    private async Task<string> TekYanitAsync(string sistemTalimati, IReadOnlyList<AiMesaji> gecmis,
+        CancellationToken iptal)
+    {
+        var mesajlar = new List<object> { new { role = "system", content = sistemTalimati + TurkceKurali } };
         mesajlar.AddRange(gecmis.Select(m => (object)new
         {
             role = m.Rol == AiRol.Kullanici ? "user" : "assistant",
             content = m.Metin
         }));
 
-        var govde = JsonSerializer.Serialize(new { model = ModelAdi, messages = mesajlar, stream = false });
+        // Düşük sıcaklık: küçük modellerin yanıtın ortasında İngilizceye kaymasını azaltır.
+        var govde = JsonSerializer.Serialize(new
+        {
+            model = ModelAdi,
+            messages = mesajlar,
+            stream = false,
+            options = new { temperature = 0.2, top_p = 0.8 }
+        });
         using var istek = new HttpRequestMessage(HttpMethod.Post, Adres + "/api/chat")
         {
             Content = new StringContent(govde, Encoding.UTF8, "application/json")

@@ -485,13 +485,21 @@ public sealed class RezervasyonForm : XtraForm
         if (_id is not int id) return;
         var d =_h.Rezervasyonlar.DetayGetir(id).Ozet;
         var ad = d.MusteriAdSoyad.Split(' ')[0];
+        // Ödeme cümlesini küçük modele seçtirmek yerine hazır veriyoruz; model yalnızca mesajı akıcı yazar.
+        var odemeCumlesi = d.KalanTutar > 0
+            ? $"Kalan {d.KalanTutar:N0} ₺ ödemeyi sahada yapabilirsiniz."
+            : "Ödemeniz tamamdır.";
         var istem = $"""
             Aşağıdaki halı saha rezervasyonu için müşteriye WhatsApp'tan gönderilecek kısa (en fazla 3 cümle),
-            samimi ve nazik bir hatırlatma mesajı yaz. Sadece mesaj metnini ver.
+            samimi ve nazik bir hatırlatma mesajı yaz. Sadece mesaj metnini ver. Yalnızca Türkçe yaz.
+            Örnek (yalnızca biçimi taklit et, bilgileri aşağıdakilerle değiştir):
+            "Merhaba Ayşe, 5 Mart Çarşamba saat 20:00-21:00 Kapalı Saha 1 rezervasyonunuzu hatırlatmak istedik. [ÖDEME CÜMLESİ] Görüşmek üzere!"
+            ([ÖDEME CÜMLESİ] yerine aşağıdaki ödeme cümlesini yaz.)
+
             Müşteri adı: {ad}
             Saha: {d.SahaAdi}
             Tarih ve saat: {d.Baslangic:dd MMMM yyyy dddd, HH:mm}-{d.Bitis:HH:mm}
-            Kalan ödeme: {(d.KalanTutar > 0 ? d.KalanTutar.ToString("N0") + " ₺ (sahada ödenecek)" : "yok, ödeme tamam")}
+            Ödeme cümlesi (mesajda aynen kullan): {odemeCumlesi}
             """;
 
         _aiMesaj.Enabled = false;
